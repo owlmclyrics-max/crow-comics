@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useComics } from '../context/ComicsContext';
+import { isChapterReleased } from '../lib/chapterSchedule';
 import { useCharactersContext } from '../context/CharactersContext';
 import { characterNameMatches } from '../lib/comicUtils';
 import { fetchCharacterChapterIds } from '../lib/chapterCharacters';
@@ -113,7 +114,7 @@ export const CharacterDetailPage: React.FC<CharacterDetailPageProps> = ({
     () =>
       allComics
         .flatMap((comic) => comic.chapters ?? [])
-        .filter((chapter) => chapterIds.includes(chapter.id)),
+        .filter((chapter) => chapterIds.includes(chapter.id) && isChapterReleased(chapter)),
     [allComics, chapterIds],
   );
 

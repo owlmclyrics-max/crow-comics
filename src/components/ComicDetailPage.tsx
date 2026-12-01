@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { Comic, Chapter } from '../types/comic';
 import { CrowAmbience } from './ui/CrowAmbience';
 import {
@@ -30,6 +30,8 @@ import { ListPlus, Bookmark, Share2 } from 'lucide-react';
 import { ChaptersModal } from './ChaptersModal';
 import { comicShareUrl } from '../lib/share';
 import { ShareModal } from './ShareModal';
+import { isChapterScheduled, releasedChapters } from '../lib/chapterSchedule';
+import { useNow } from '../hooks/useNow';
 
 interface ComicDetailPageProps {
   comic: Comic;
@@ -49,6 +51,14 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
   const { canManageContent, user } = useAuth();
   const { follows, markSeen } = useFollows();
   const { comics, getComicTag } = useComics();
+
+  // Capítulos programados: el público NO los ve hasta su hora; el equipo sí,
+  // con una etiqueta de "Programado" para poder editarlos.
+  const now = useNow();
+  const visibleChapters = useMemo(() => {
+    const all = comic.chapters ?? [];
+    return canManageContent ? all : releasedChapters(all, now);
+  }, [comic.chapters, canManageContent, now]);
 
   // Estado para la calificación del usuario
   const [userRating, setUserRating] = useState(0);
@@ -90,7 +100,7 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
       el.removeEventListener('scroll', updateChapterScroll);
       observer.disconnect();
     };
-  }, [updateChapterScroll, comic.chapters?.length]);
+  }, [updateChapterScroll, visibleChapters.length]);
 
   // Cómic seguido: al VISITARLO, sus capítulos actuales dejan de ser "nuevos"
   // (limpia el pendiente de la campana y de las tarjetas).
@@ -336,10 +346,10 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
           <div>
             <h3 className="text-2xl font-black text-ink flex items-center gap-2.5">
               <Layers className="w-6 h-6 text-accent" />
-              <span>Tomos y Capítulos Individuales ({comic.chapters?.length || 0})</span>
+              <span>Tomos y Capítulos Individuales ({visibleChapters.length})</span>
             </h3>
           </div>
-          {comic.chapters && comic.chapters.length > 1 && (
+          {visibleChapters.length > 1 && (
             <button
               onClick={() => setIsChaptersModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-accent hover:bg-accent2 text-onaccent border border-accent/40 transition-all shadow-md shadow-accent/20 group active:scale-95 shrink-0"
@@ -353,7 +363,7 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
           Haz clic en cualquier tomo para ver su página exclusiva con detalles y descargas. Desliza con las flechas para explorar la colección completa.
         </p>
 
-        {(!comic.chapters || comic.chapters.length === 0) ? (
+        {visibleChapters.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-surface/40 border border-line text-mute text-sm">
             Aún no se han publicado tomos individuales para este cómic.
           </div>
@@ -376,7 +386,7 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
               ref={chaptersScrollerRef}
               className="flex flex-1 gap-4 sm:gap-6 overflow-x-auto scroll-smooth pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {comic.chapters.map((chapter: Chapter) => (
+              {visibleChapters.map((chapter: Chapter) => (
                 <article
                   key={chapter.id}
                   onClick={() => onOpenChapter?.(chapter, comic)}
@@ -406,6 +416,15 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
                         Tomo #{chapter.chapter_number}
                       </span>
                     </div>
+
+                    {/* Programado (solo el equipo lo ve antes de tiempo) */}
+                    {isChapterScheduled(chapter) && (
+                      <div className="absolute top-3 right-3">
+                        <span className="px-2 py-1 text-[10px] font-black uppercase tracking-wide rounded-lg bg-amber-500/95 text-zinc-950 backdrop-blur-md shadow-lg">
+                          Programado
+                        </span>
+                      </div>
+                    )}
 
                     {/* Sprint 3.5: marcador de lectura sobre la ficha */}
                     {chapter.id === lastReadChapterId ? (
@@ -474,10 +493,10 @@ export const ComicDetailPage: React.FC<ComicDetailPageProps> = ({
       />
 
       {/* Modal de Capítulos */}
-      {comic.chapters && (
+      {visibleChapters.length > 0 && (
         <ChaptersModal
           isOpen={isChaptersModalOpen}
-          chapters={comic.chapters}
+          chapters={visibleChapters}
           onClose={() => setIsChaptersModalOpen(false)}
           onSelectChapter={(selectedChapter) => {
             setIsChaptersModalOpen(false);

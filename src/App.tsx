@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'rea
 import { useComics } from './context/ComicsContext';
 import type { Comic, ComicTag, Chapter, Character, ReadingEvent } from './types/comic';
 import { toChapterWithComic } from './lib/comicUtils';
+import { isChapterScheduled } from './lib/chapterSchedule';
 import {
   comicSlug,
   chapterSlug,
@@ -209,7 +210,7 @@ const viewToHash = (state: CrowViewState, comics: Comic[] = []): string => {
 
 export const App: React.FC = () => {
   const { comics, loading, error, saveComic, deleteComic, readCounts } = useComics();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, canManageContent } = useAuth();
   const { characters, loading: charactersLoading } = useCharactersContext();
 
   // Sprint 4: wizard de onboarding para cuentas nuevas. Se muestra solo si el
@@ -400,8 +401,10 @@ export const App: React.FC = () => {
     if (!selectedComic || !selectedChapterId) return null;
     // v0.9.9.4: resuelve UUID viejo o slug legible (tomo-N) por igual.
     const chapter = findChapterByRef(selectedComic, selectedChapterId);
+    // Capítulo programado: el público no puede abrirlo antes de su hora.
+    if (chapter && !canManageContent && isChapterScheduled(chapter)) return null;
     return chapter ? toChapterWithComic(chapter, selectedComic) : null;
-  }, [selectedComic, selectedChapterId]);
+  }, [selectedComic, selectedChapterId, canManageContent]);
 
   // Filtrado para la cuadrícula del feed de Inicio.
   // v0.9.9.9: las categorías son COMPORTAMIENTO (datos reales de lectura vía
@@ -466,6 +469,11 @@ export const App: React.FC = () => {
   };
 
   const handleOpenChapterDetail = (chapter: Chapter, comic: Comic) => {
+    // Si todavía no salió y no sos del equipo, te quedás en la ficha del cómic.
+    if (!canManageContent && isChapterScheduled(chapter)) {
+      handleOpenComicDetail(comic);
+      return;
+    }
     setSelectedComicId(comic.id);
     setSelectedChapterId(chapter.id);
     setCurrentView('chapter-detail');

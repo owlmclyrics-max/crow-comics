@@ -3,6 +3,8 @@ import type { Comic, Chapter, ChapterWithComic } from '../types/comic';
 import { toChapterWithComic } from '../lib/comicUtils';
 import { proxyImageUrl } from '../lib/imageUrl';
 import { useComics } from '../context/ComicsContext';
+import { isChapterReleased, releasedChapters } from '../lib/chapterSchedule';
+import { useNow } from '../hooks/useNow';
 import {
   Sparkles,
   ChevronLeft,
@@ -30,6 +32,8 @@ export const SteamHeroCarousel: React.FC<SteamHeroCarouselProps> = ({
 }) => {
   // v0.9.9.9: etiqueta automática (calculada con lecturas reales).
   const { getComicTag } = useComics();
+  // Se actualiza cada minuto: un tomo programado entra solo cuando llega su hora.
+  const now = useNow(60_000);
   // Crear lista plana de capítulos con información del cómic.
   // REGLAS:
   //  - Recencia = fecha más confiable disponible (release_date > created_at).
@@ -48,6 +52,8 @@ export const SteamHeroCarousel: React.FC<SteamHeroCarouselProps> = ({
     const latestByComic = new Map<string, RecentChapter>();
     comics.forEach(comic => {
       comic.chapters?.forEach(chapter => {
+        // Un tomo programado todavía no salió: no aparece en Novedades.
+        if (!isChapterReleased(chapter, now)) return;
         const ts = chapterTs(chapter);
         const existing = latestByComic.get(comic.id);
         const isBetter =
@@ -68,7 +74,7 @@ export const SteamHeroCarousel: React.FC<SteamHeroCarouselProps> = ({
         a.comic_title.localeCompare(b.comic_title),
       )
       .slice(0, 5);
-  }, [comics]);
+  }, [comics, now]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   // Control de la rotación automática (WCAG 2.2.2: el movimiento automático
@@ -179,7 +185,7 @@ export const SteamHeroCarousel: React.FC<SteamHeroCarouselProps> = ({
   const current = recentChapters[activeIndex];
   // Completamos la ficha con datos del cómic padre (editorial, tomos, estado).
   const parentComic = comics.find((c) => c.id === current.comic_id) ?? null;
-  const capCount = parentComic?.chapters?.length ?? 0;
+  const capCount = releasedChapters(parentComic?.chapters).length;
 
   return (
     <section

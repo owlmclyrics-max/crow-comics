@@ -6,6 +6,7 @@ import { FollowButton } from './FollowButton';
 import { useFollows } from '../context/FollowsContext';
 import { useComics } from '../context/ComicsContext';
 import { newChaptersOf } from '../lib/follows';
+import { releasedChapters } from '../lib/chapterSchedule';
 import { proxyImageUrl } from '../lib/imageUrl';
 
 interface ComicCardProps {
@@ -14,7 +15,7 @@ interface ComicCardProps {
 }
 
 export const ComicCard: React.FC<ComicCardProps> = ({ comic, onClick }) => {
-  const chapterCount = comic.chapters?.length || 0;
+  const chapterCount = releasedChapters(comic.chapters).length;
   const { follows } = useFollows();
   // v0.9.9.9: etiqueta automática (Novedad/Popular/Trending/Éxitos según
   // lecturas reales; cae al tag estático del admin si no hay datos).

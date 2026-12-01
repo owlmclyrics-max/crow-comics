@@ -4,6 +4,7 @@ import type { Chapter, Comic } from '../types/comic';
 import { proxyImageUrl } from '../lib/imageUrl';
 import { useComics } from '../context/ComicsContext';
 import { useFollows } from '../context/FollowsContext';
+import { isChapterReleased } from '../lib/chapterSchedule';
 
 // ============================================================================
 // CAMPANA DE NUEVOS TOMOS (todos los usuarios)
@@ -61,6 +62,7 @@ export const NewChaptersBell: React.FC<NewChaptersBellProps> = ({ comics, onSele
     for (const comic of comics) {
       for (const chapter of comic.chapters ?? []) {
         if (!chapter.created_at) continue;
+        if (!isChapterReleased(chapter)) continue;
         const date = new Date(chapter.created_at);
         if (Number.isNaN(date.getTime())) continue;
         list.push({ chapter, comic, date });

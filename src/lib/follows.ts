@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from './supabase';
 import type { Chapter, Comic } from '../types/comic';
+import { isChapterReleased } from './chapterSchedule';
 
 // ============================================================================
 // SEGUIR CÓMICS: tabla `comic_follows` (ver add-comic-follows.sql).
@@ -67,6 +68,8 @@ export const newChaptersOf = (comic: Comic, lastSeenAt: string | undefined): Cha
   const seen = new Date(lastSeenAt).getTime();
   if (Number.isNaN(seen)) return [];
   return (comic.chapters ?? []).filter((chapter) => {
+    // Un tomo programado no cuenta como nuevo hasta que sale.
+    if (!isChapterReleased(chapter)) return false;
     if (!chapter.created_at) return false;
     const created = new Date(chapter.created_at).getTime();
     return !Number.isNaN(created) && created > seen;

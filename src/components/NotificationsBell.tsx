@@ -18,6 +18,7 @@ import { useComics } from '../context/ComicsContext';
 import { useFollows } from '../context/FollowsContext';
 import { avatarOrFallback } from '../lib/avatarFallback';
 import { proxyImageUrl } from '../lib/imageUrl';
+import { isChapterReleased } from '../lib/chapterSchedule';
 import {
   fetchNotifications,
   fetchUnreadNotificationsCount,
@@ -127,6 +128,8 @@ export const NotificationsBell: React.FC<NotificationsBellProps> = ({
     for (const comic of comics) {
       for (const chapter of comic.chapters ?? []) {
         if (!chapter.created_at) continue;
+        // Los tomos programados avisan recién cuando salen.
+        if (!isChapterReleased(chapter)) continue;
         const date = new Date(chapter.created_at);
         if (Number.isNaN(date.getTime())) continue;
         list.push({ chapter, comic, date });
