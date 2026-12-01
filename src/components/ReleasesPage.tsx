@@ -520,6 +520,10 @@ export const ReleasesPage: React.FC<ReleasesPageProps> = ({ comics, onOpenComic,
             Día y hora de lo que viene en Crow Comics. Los tomos ya publicados quedan abajo, en
             «Pasados».
           </p>
+          <p className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-bg border border-line text-[10px] font-bold text-mute">
+            <Clock className="w-3 h-3 text-accent" />
+            Todas las horas son de Colombia (GMT-5)
+          </p>
 
           {next && (
             <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 px-3.5 py-2 rounded-2xl bg-bg/60 border border-line">
