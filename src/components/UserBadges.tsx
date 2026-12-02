@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import type { Profile } from '../types/comic';
-import { Shield, Heart, MessageSquare, Award } from 'lucide-react';
+import { Shield, Heart, MessageSquare, Award, BookOpen, Flame, Crown, Star } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface UserBadgesProps {
   profile: Profile;
+  /** v0.7: hitos de lectura calculados desde el historial real. */
+  readingStats?: {
+    chaptersRead: number;
+    comicsRead: number;
+    currentStreak: number;
+    bestStreak: number;
+  };
 }
 
 interface Badge {
@@ -16,9 +23,56 @@ interface Badge {
   color: string;
 }
 
-export const UserBadges: React.FC<UserBadgesProps> = ({ profile }) => {
+export const UserBadges: React.FC<UserBadgesProps> = ({ profile, readingStats }) => {
   const [badges, setBadges] = useState<Badge[]>([]);
   const [loading, setLoading] = useState(true);
+  const reading = readingStats;
+
+  // v0.7: insignias por hitos de lectura (solo si el perfil pasa las stats).
+  const readingBadges: Badge[] = reading
+    ? [
+        {
+          id: 'primer-tomo',
+          name: 'Primer Tomo',
+          description: 'Terminaste tu primer tomo',
+          icon: BookOpen,
+          unlocked: reading.chaptersRead >= 1,
+          color: 'blue',
+        },
+        {
+          id: 'raton-boveda',
+          name: 'Ratón de Bóveda',
+          description: 'Leíste 25 tomos',
+          icon: Star,
+          unlocked: reading.chaptersRead >= 25,
+          color: 'purple',
+        },
+        {
+          id: 'devorador',
+          name: 'Devorador',
+          description: 'Leíste 100 tomos',
+          icon: Crown,
+          unlocked: reading.chaptersRead >= 100,
+          color: 'amber',
+        },
+        {
+          id: 'racha-7',
+          name: 'Racha de 7',
+          description: '7 días seguidos leyendo',
+          icon: Flame,
+          unlocked: reading.bestStreak >= 7,
+          color: 'rose',
+        },
+        {
+          id: 'racha-30',
+          name: 'Fuego Eterno',
+          description: '30 días seguidos leyendo',
+          icon: Flame,
+          unlocked: reading.bestStreak >= 30,
+          color: 'red',
+        },
+      ]
+    : [];
 
   useEffect(() => {
     fetchBadges();
@@ -110,18 +164,19 @@ export const UserBadges: React.FC<UserBadgesProps> = ({ profile }) => {
     );
   }
 
-  const unlockedBadges = badges.filter(b => b.unlocked);
+  const unlockedBadges = [...badges, ...readingBadges].filter((b) => b.unlocked);
+  const allBadges = [...badges, ...readingBadges];
 
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <Award className="w-4 h-4 text-accent" />
         <span className="text-xs font-semibold text-mute">
-          Insignias ({unlockedBadges.length}/{badges.length})
+          Insignias ({unlockedBadges.length}/{allBadges.length})
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        {badges.map((badge) => (
+        {allBadges.map((badge) => (
           <div
             key={badge.id}
             className={`group relative px-3 py-1.5 rounded-lg border-2 transition-all ${

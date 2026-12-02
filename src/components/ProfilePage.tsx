@@ -13,7 +13,10 @@ import {
   BookOpen,
   Code2,
   Sparkles,
-  Award,
+  Flame,
+  Target,
+  CalendarDays,
+  Layers,
   Filter,
   X,
   ChevronDown,
@@ -49,6 +52,8 @@ import {
   type PrivacySettings,
 } from '../lib/profile';
 import { readingStatusChipClass, readingStatusLabel } from '../lib/readingStatus';
+import { computeReadingStats, WEEKLY_GOAL } from '../lib/readingStats';
+import { ReadingHeatmap } from './ReadingHeatmap';
 import { proxyImageUrl } from '../lib/imageUrl';
 
 export type ProfileTab = 'favoritos' | 'listas' | 'historial' | 'privacidad';
@@ -374,23 +379,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     showToast('Ajustes de privacidad guardados');
   };
 
-  // ── Sprint 4: XP y nivel del header (gamificación ligera) ──
-  // Cada acción en la bóveda suma experiencia: favoritos 15, listas 25,
-  // tomos con progreso 10. Cada nivel cuesta 100 XP.
-  const xp = favorites.length * 15 + lists.length * 25 + progress.length * 10;
-  const xpForLevel = (lvl: number) => lvl * 100;
-  const level = Math.floor(xp / 100) + 1;
-  const xpProgressPct = Math.min(100, Math.round(((xp % 100) / 100) * 100));
-  const LEVEL_TITLES = [
-    'Aprendiz del Cuervo',
-    'Lector de Viñetas',
-    'Coleccionista de la Bóveda',
-    'Guardián del Corral',
-    'Leyenda del Cuervo',
-  ];
-  const levelTitle = LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
-  // UserBadges aún no expone su conteo; "Novato" siempre está desbloqueada.
-  const badgesUnlocked = 1;
+  // ── v0.7 Racha Cuervo: XP, nivel, racha y meta semanal con datos reales ──
+  // Todo se calcula desde el historial de lectura (lib/readingStats.ts).
+  const stats = useMemo(
+    () => computeReadingStats(progress, favorites.length, lists.length),
+    [progress, favorites.length, lists.length],
+  );
+  const weeklyGoalPct = Math.min(100, Math.round((stats.weeklyReads / WEEKLY_GOAL) * 100));
+  const weeklyGoalDone = stats.weeklyReads >= WEEKLY_GOAL;
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -466,11 +462,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 {/* Chip de nivel con gradiente */}
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-black uppercase rounded-lg bg-gradient-to-r from-accent to-accent2 text-ink shadow-md shadow-accent/20">
                   <Sparkles className="w-3 h-3" />
-                  Nivel {level}
+                  Nivel {stats.level}
                 </span>
+                {/* Chip de racha */}
+                {stats.currentStreak > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-black uppercase rounded-lg bg-orange-500/15 text-orange-300 border border-orange-500/30"
+                    title={`Racha actual: ${stats.currentStreak} día${stats.currentStreak === 1 ? '' : 's'} seguidos. Récord: ${stats.bestStreak}.`}
+                  >
+                    <Flame className="w-3 h-3" />
+                    {stats.currentStreak} día{stats.currentStreak === 1 ? '' : 's'}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-faint">
-                <span className="text-accent font-semibold">{levelTitle}</span>
+                <span className="text-accent font-semibold">{stats.levelTitle}</span>
                 {profile?.created_at && (
                   <> · En la bóveda desde{' '}
                     {new Date(profile.created_at).toLocaleDateString('es-ES', {
@@ -513,25 +519,27 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
               <span className="text-faint">Progreso del cuervo</span>
               <span className="text-accent">
-                {xp} / {xpForLevel(level + 1)} XP
+                {stats.xpForNext > 0
+                  ? `${stats.xpInLevel} / ${stats.xpForNext} XP`
+                  : `${stats.xp} XP · nivel máximo`}
               </span>
             </div>
             <div
               role="progressbar"
               aria-label="Progreso de XP hacia el siguiente nivel"
-              aria-valuenow={xpProgressPct}
+              aria-valuenow={stats.levelProgressPct}
               aria-valuemin={0}
               aria-valuemax={100}
               className="relative h-2.5 rounded-full bg-surface border border-line overflow-hidden"
             >
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-accent via-accent to-accent2 transition-all duration-700"
-                style={{ width: `${xpProgressPct}%` }}
+                style={{ width: `${stats.levelProgressPct}%` }}
               />
               {/* Brillo animado sutil sobre la barra */}
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-white/10 animate-pulse"
-                style={{ width: `${xpProgressPct}%` }}
+                style={{ width: `${stats.levelProgressPct}%` }}
               />
             </div>
           </div>
@@ -547,13 +555,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </p>
           )}
 
-          {/* ── Tarjetas de estadísticas ── */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* ── Tarjetas de estadísticas (v0.7: datos reales de lectura) ── */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
+              { icon: BookOpen, label: 'Tomos leídos', value: stats.chaptersRead, color: 'text-amber-400 bg-amber-500/10 border-amber-500/30' },
+              { icon: Layers, label: 'Series leídas', value: stats.comicsRead, color: 'text-sky-400 bg-sky-500/10 border-sky-500/30' },
+              { icon: Flame, label: 'Racha actual', value: `${stats.currentStreak}d`, color: 'text-orange-400 bg-orange-500/10 border-orange-500/30' },
+              { icon: CalendarDays, label: 'Días activos', value: stats.activeDays, color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' },
               { icon: Heart, label: 'Favoritos', value: favorites.length, color: 'text-accent bg-accent/10 border-accent/30' },
               { icon: ListVideo, label: 'Listas', value: lists.length, color: 'text-purple-400 bg-purple-500/10 border-purple-500/30' },
-              { icon: BookOpen, label: 'Tomos leídos', value: progress.length, color: 'text-amber-400 bg-amber-500/10 border-amber-500/30' },
-              { icon: Award, label: 'Insignias', value: badgesUnlocked, color: 'text-accent2 bg-accent/10 border-accent2/30' },
             ].map((stat) => {
               const StatIcon = stat.icon;
               return (
@@ -573,8 +583,62 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             })}
           </div>
 
+          {/* ── Meta semanal (v0.7) ── */}
+          <div
+            className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
+              weeklyGoalDone
+                ? 'border-accent/40 bg-accent/10'
+                : 'border-line bg-surface/60'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target className={`w-4 h-4 ${weeklyGoalDone ? 'text-accent' : 'text-mute'}`} />
+                <h3 className="text-sm font-black text-ink">
+                  Meta semanal {weeklyGoalDone ? '· ¡cumplida!' : ''}
+                </h3>
+              </div>
+              <span className={`text-[11px] font-black ${weeklyGoalDone ? 'text-accent' : 'text-mute'}`}>
+                {stats.weeklyReads} / {WEEKLY_GOAL} tomos
+              </span>
+            </div>
+            <div className="relative h-2.5 rounded-full bg-bg border border-line overflow-hidden">
+              <div
+                className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ${
+                  weeklyGoalDone ? 'bg-gradient-to-r from-accent to-accent2' : 'bg-accent/50'
+                }`}
+                style={{ width: `${weeklyGoalPct}%` }}
+              />
+            </div>
+            <p className="text-[10px] text-faint">
+              {weeklyGoalDone
+                ? 'Meta cumplida: la recompensa semanal se desbloquea con los próximos lanzamientos.'
+                : `Leé ${Math.max(0, WEEKLY_GOAL - stats.weeklyReads)} tomo${
+                    WEEKLY_GOAL - stats.weeklyReads === 1 ? '' : 's'
+                  } más antes del domingo para cerrar la semana.`}
+            </p>
+          </div>
+
+          {/* ── Mapa de calor de lectura (v0.7) ── */}
+          <ReadingHeatmap
+            cells={stats.heatmap}
+            currentStreak={stats.currentStreak}
+            bestStreak={stats.bestStreak}
+            activeDays={stats.activeDays}
+          />
+
           {/* ── Insignias (Sprint 4) ── */}
-          {profile && <UserBadges profile={profile} />}
+          {profile && (
+            <UserBadges
+              profile={profile}
+              readingStats={{
+                chaptersRead: stats.chaptersRead,
+                comicsRead: stats.comicsRead,
+                currentStreak: stats.currentStreak,
+                bestStreak: stats.bestStreak,
+              }}
+            />
+          )}
         </div>
       </section>
 
