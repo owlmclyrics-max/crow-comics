@@ -732,6 +732,7 @@ export const App: React.FC = () => {
               setSelectedProfileId(null);
             }}
             onSelectComic={handleOpenComicDetail}
+            onSelectChapter={handleOpenChapterDetail}
             onMessage={(partnerId) => {
               setChatPartnerId(partnerId);
               setCurrentView('mensajes');

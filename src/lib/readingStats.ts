@@ -66,6 +66,56 @@ const daysBetween = (a: string, b: string): number => {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
 };
 
+/** Racha actual y récord a partir de días (YYYY-MM-DD) con actividad. */
+export const streaksFromDayKeys = (
+  dayKeys: string[],
+): { currentStreak: number; bestStreak: number } => {
+  const keys = [...new Set(dayKeys)].sort();
+  const today = dayKey(new Date());
+
+  let currentStreak = 0;
+  if (keys.length > 0) {
+    const last = keys[keys.length - 1];
+    if (daysBetween(last, today) <= 1) {
+      currentStreak = 1;
+      let cursor = last;
+      for (let i = keys.length - 2; i >= 0; i -= 1) {
+        if (daysBetween(keys[i], cursor) === 1) {
+          currentStreak += 1;
+          cursor = keys[i];
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
+  let bestStreak = 0;
+  let run = 0;
+  let prev: string | null = null;
+  for (const key of keys) {
+    run = prev && daysBetween(prev, key) === 1 ? run + 1 : 1;
+    bestStreak = Math.max(bestStreak, run);
+    prev = key;
+  }
+
+  return { currentStreak, bestStreak };
+};
+
+/** Mapa de calor de las últimas HEATMAP_WEEKS semanas desde un conteo por día. */
+export const buildHeatmap = (counts: Map<string, number>): HeatmapCell[] => {
+  const today = dayKey(new Date());
+  const start = startOfWeek(new Date());
+  start.setDate(start.getDate() - (HEATMAP_WEEKS - 1) * 7);
+  const cells: HeatmapCell[] = [];
+  for (let i = 0; i < HEATMAP_WEEKS * 7; i += 1) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = dayKey(d);
+    cells.push({ day: key, count: counts.get(key) ?? 0, inRange: key <= today });
+  }
+  return cells;
+};
+
 /* ── Niveles y títulos ──────────────────────────────────────────────────── */
 
 interface LevelTier {
@@ -129,8 +179,6 @@ export const computeReadingStats = (
   favorites = 0,
   lists = 0,
 ): ReadingStats => {
-  const today = dayKey(new Date());
-
   // Actividad por día: cuántos tomos distintos se tocaron ese día.
   const activity = new Map<string, Set<string>>();
   const readDays = new Map<string, Set<string>>();
@@ -159,37 +207,8 @@ export const computeReadingStats = (
 
   const activeDayKeys = [...activity.keys()].sort();
 
-  // Racha actual: días consecutivos con actividad terminando hoy o ayer.
-  let currentStreak = 0;
-  if (activeDayKeys.length > 0) {
-    const last = activeDayKeys[activeDayKeys.length - 1];
-    const gapToToday = daysBetween(last, today);
-    if (gapToToday <= 1) {
-      currentStreak = 1;
-      let cursor = last;
-      for (let i = activeDayKeys.length - 2; i >= 0; i -= 1) {
-        if (daysBetween(activeDayKeys[i], cursor) === 1) {
-          currentStreak += 1;
-          cursor = activeDayKeys[i];
-        } else if (activeDayKeys[i] === cursor) {
-          // mismo día repetido (no debería pasar), se ignora
-        } else {
-          break;
-        }
-      }
-    }
-  }
-
-  // Mejor racha histórica.
-  let bestStreak = 0;
-  let run = 0;
-  let prev: string | null = null;
-  for (const key of activeDayKeys) {
-    if (prev && daysBetween(prev, key) === 1) run += 1;
-    else run = 1;
-    bestStreak = Math.max(bestStreak, run);
-    prev = key;
-  }
+  // Racha actual y récord (helper compartido con los perfiles públicos).
+  const { currentStreak, bestStreak } = streaksFromDayKeys(activeDayKeys);
 
   // Meta semanal: tomos leídos desde el lunes.
   const weekStart = dayKey(startOfWeek(new Date()));
@@ -201,16 +220,9 @@ export const computeReadingStats = (
   }
 
   // Mapa de calor: últimas HEATMAP_WEEKS semanas, empezando en lunes.
-  const start = startOfWeek(new Date());
-  start.setDate(start.getDate() - (HEATMAP_WEEKS - 1) * 7);
-  const heatmap: HeatmapCell[] = [];
-  const totalDays = HEATMAP_WEEKS * 7;
-  for (let i = 0; i < totalDays; i += 1) {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    const key = dayKey(d);
-    const count = activity.get(key)?.size ?? 0;
-    heatmap.push({ day: key, count, inRange: key <= today });
-  }
+  const dayCounts = new Map<string, number>();
+  for (const [key, set] of activity) dayCounts.set(key, set.size);
+  const heatmap = buildHeatmap(dayCounts);
 
   const xp = xpFromReading({
     chaptersRead,
